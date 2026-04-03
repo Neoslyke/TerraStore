@@ -24,9 +24,9 @@ public class Configuration
         {
             Items = new List<StoreItem>
             {
-                new StoreItem { ItemId = 3, ItemName = "Copper Sword", Price = "1s" },
-                new StoreItem { ItemId = 6, ItemName = "Iron Sword", Price = "5s" },
-                new StoreItem { ItemId = 65, ItemName = "Gold Sword", Price = "1g" },
+                new StoreItem { ItemId = 3508, ItemName = "Copper Broadsword", Price = "1s" },
+                new StoreItem { ItemId = 4, ItemName = "Iron Broadsword", Price = "5s" },
+                new StoreItem { ItemId = 3520, ItemName = "Gold Broadsword", Price = "1g" },
                 new StoreItem { ItemId = 2, ItemName = "Dirt Block", Price = "1c" },
                 new StoreItem { ItemId = 29, ItemName = "Life Crystal", Price = "1p" }
             }

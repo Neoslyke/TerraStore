@@ -1,4 +1,5 @@
 using Terraria;
+using Terraria.ID;
 using TerrariaApi.Server;
 using TShockAPI;
 
@@ -8,9 +9,9 @@ namespace TerraStore;
 public class TerraStore : TerrariaPlugin
 {
     public override string Name => "TerraStore";
-    public override string Author => "Neoslyke";
+    public override string Author => "TerraStore";
     public override string Description => "A shop plugin for TShock";
-    public override Version Version => new(2, 1, 0);
+    public override Version Version => new(1, 0, 0);
 
     private Configuration _config = null!;
     private readonly string _configPath = Path.Combine(TShock.SavePath, "TerraStore.json");
@@ -155,6 +156,8 @@ public class TerraStore : TerrariaPlugin
 
     private (StoreItem StoreItem, int ItemId, string ItemName)? FindStoreItem(string query)
     {
+        string queryLower = query.ToLowerInvariant();
+
         foreach (var storeItem in _config.Items)
         {
             if (int.TryParse(query, out int queryId))
@@ -165,7 +168,7 @@ public class TerraStore : TerrariaPlugin
                 }
             }
 
-            if (storeItem.ItemName.Equals(query, StringComparison.OrdinalIgnoreCase))
+            if (storeItem.ItemName.ToLowerInvariant() == queryLower)
             {
                 return (storeItem, storeItem.ItemId, storeItem.ItemName);
             }
@@ -179,7 +182,7 @@ public class TerraStore : TerrariaPlugin
         var price = new CurrencyPrice();
         string current = "";
 
-        foreach (char c in priceStr.ToLower())
+        foreach (char c in priceStr.ToLowerInvariant())
         {
             if (char.IsDigit(c))
             {
@@ -212,16 +215,16 @@ public class TerraStore : TerrariaPlugin
 
     private string FormatPriceDisplay(CurrencyPrice price)
     {
-        List<string> parts = new();
+        var parts = new List<string>();
 
         if (price.Platinum > 0)
-            parts.Add($"{price.Platinum}[i:74]");
+            parts.Add($"{price.Platinum}[i:{ItemID.PlatinumCoin}]");
         if (price.Gold > 0)
-            parts.Add($"{price.Gold}[i:73]");
+            parts.Add($"{price.Gold}[i:{ItemID.GoldCoin}]");
         if (price.Silver > 0)
-            parts.Add($"{price.Silver}[i:72]");
+            parts.Add($"{price.Silver}[i:{ItemID.SilverCoin}]");
         if (price.Copper > 0)
-            parts.Add($"{price.Copper}[i:71]");
+            parts.Add($"{price.Copper}[i:{ItemID.CopperCoin}]");
 
         return parts.Count > 0 ? string.Join(" ", parts) : "Free";
     }
@@ -237,13 +240,17 @@ public class TerraStore : TerrariaPlugin
     {
         long total = 0;
 
-        for (int i = 0; i < 59; i++)
+        for (int i = 0; i < 54; i++)
         {
             var item = player.TPlayer.inventory[i];
-            if (item.type == 71) total += item.stack;
-            else if (item.type == 72) total += item.stack * 100L;
-            else if (item.type == 73) total += item.stack * 10000L;
-            else if (item.type == 74) total += item.stack * 1000000L;
+            total += item.type switch
+            {
+                ItemID.CopperCoin => item.stack,
+                ItemID.SilverCoin => item.stack * 100L,
+                ItemID.GoldCoin => item.stack * 10000L,
+                ItemID.PlatinumCoin => item.stack * 1000000L,
+                _ => 0
+            };
         }
 
         return total;
@@ -251,44 +258,12 @@ public class TerraStore : TerrariaPlugin
 
     private void RemoveMoney(TSPlayer player, CurrencyPrice price)
     {
-        long toRemove = price.Platinum * 1000000L + price.Gold * 10000L + price.Silver * 100L + price.Copper;
+        int totalCopper = price.Platinum * 1000000 + price.Gold * 10000 + price.Silver * 100 + price.Copper;
+        player.TPlayer.BuyItem(totalCopper);
 
-        int[] coinTypes = { 74, 73, 72, 71 };
-        long[] coinValues = { 1000000L, 10000L, 100L, 1L };
-
-        for (int c = 0; c < 4 && toRemove > 0; c++)
+        for (int i = 0; i < 54; i++)
         {
-            for (int i = 0; i < 59 && toRemove > 0; i++)
-            {
-                var item = player.TPlayer.inventory[i];
-                if (item.type == coinTypes[c])
-                {
-                    long itemValue = item.stack * coinValues[c];
-                    if (itemValue <= toRemove)
-                    {
-                        toRemove -= itemValue;
-                        item.stack = 0;
-                        item.type = 0;
-                    }
-                    else
-                    {
-                        int coinsNeeded = (int)(toRemove / coinValues[c]);
-                        if (coinsNeeded > 0)
-                        {
-                            item.stack -= coinsNeeded;
-                            toRemove -= coinsNeeded * coinValues[c];
-                        }
-                        if (toRemove > 0 && item.stack > 0)
-                        {
-                            item.stack--;
-                            long change = coinValues[c] - toRemove;
-                            toRemove = 0;
-                            GiveChange(player, change);
-                        }
-                    }
-                    NetMessage.SendData((int)PacketTypes.PlayerSlot, -1, -1, null, player.Index, i);
-                }
-            }
+            NetMessage.SendData((int)PacketTypes.PlayerSlot, -1, -1, null, player.Index, i);
         }
     }
 
@@ -301,10 +276,10 @@ public class TerraStore : TerrariaPlugin
         int silver = (int)(change / 100);
         int copper = (int)(change % 100);
 
-        if (platinum > 0) player.GiveItem(74, platinum);
-        if (gold > 0) player.GiveItem(73, gold);
-        if (silver > 0) player.GiveItem(72, silver);
-        if (copper > 0) player.GiveItem(71, copper);
+        if (platinum > 0) player.GiveItem(ItemID.PlatinumCoin, platinum);
+        if (gold > 0) player.GiveItem(ItemID.GoldCoin, gold);
+        if (silver > 0) player.GiveItem(ItemID.SilverCoin, silver);
+        if (copper > 0) player.GiveItem(ItemID.CopperCoin, copper);
     }
 }
 
