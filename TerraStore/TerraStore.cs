@@ -54,25 +54,18 @@ public class TerraStore : TerrariaPlugin
     private void HandlePriceCheck(CommandArgs args)
     {
         string itemQuery = string.Join(" ", args.Parameters);
-        var storeItem = FindStoreItem(itemQuery);
+        var result = FindStoreItem(itemQuery);
 
-        if (storeItem == null)
+        if (result == null)
         {
             args.Player.SendErrorMessage("This item is not available in the store.");
             return;
         }
 
-        var item = GetItemFromQuery(storeItem.Item);
-        if (item == null)
-        {
-            args.Player.SendErrorMessage("This item is not available in the store.");
-            return;
-        }
-
-        var price = ParsePrice(storeItem.Price);
+        var price = ParsePrice(result.Value.StoreItem.Price);
         string priceDisplay = FormatPriceDisplay(price);
 
-        args.Player.SendInfoMessage($"[i:{item.type}] {item.Name} = {priceDisplay}");
+        args.Player.SendInfoMessage($"[i:{result.Value.Item.type}] {result.Value.Item.Name} = {priceDisplay}");
     }
 
     private void HandleBuy(CommandArgs args)
@@ -85,7 +78,7 @@ public class TerraStore : TerrariaPlugin
 
         int amount = 1;
         List<string> itemParts = new();
-        
+
         for (int i = 1; i < args.Parameters.Count; i++)
         {
             if (i == args.Parameters.Count - 1 && int.TryParse(args.Parameters[i], out int parsedAmount) && parsedAmount > 0)
@@ -100,26 +93,22 @@ public class TerraStore : TerrariaPlugin
         }
 
         string itemQuery = string.Join(" ", itemParts);
-        
+
         if (string.IsNullOrWhiteSpace(itemQuery))
         {
             args.Player.SendErrorMessage("Usage: /ts buy <itemname/itemid> [amount]");
             return;
         }
 
-        var storeItem = FindStoreItem(itemQuery);
-        if (storeItem == null)
+        var result = FindStoreItem(itemQuery);
+        if (result == null)
         {
             args.Player.SendErrorMessage("This item is not available in the store.");
             return;
         }
 
-        var item = GetItemFromQuery(storeItem.Item);
-        if (item == null)
-        {
-            args.Player.SendErrorMessage("This item is not available in the store.");
-            return;
-        }
+        var item = result.Value.Item;
+        var storeItem = result.Value.StoreItem;
 
         var unitPrice = ParsePrice(storeItem.Price);
         long totalCopper = (unitPrice.Platinum * 1000000L + unitPrice.Gold * 10000L + unitPrice.Silver * 100L + unitPrice.Copper) * amount;
@@ -153,23 +142,23 @@ public class TerraStore : TerrariaPlugin
         args.Player.SendSuccessMessage($"Purchased {amount}x [i:{item.type}] {item.Name} for {totalPriceDisplay}");
     }
 
-    private StoreItem? FindStoreItem(string query)
+    private (StoreItem StoreItem, Item Item)? FindStoreItem(string query)
     {
+        Item? queryItem = GetItemFromQuery(query);
+
         foreach (var storeItem in _config.Items)
         {
-            if (int.TryParse(query, out int queryId) && int.TryParse(storeItem.Item, out int itemId))
-            {
-                if (queryId == itemId)
-                    return storeItem;
-            }
+            Item? configItem = GetItemFromQuery(storeItem.Item);
+            if (configItem == null)
+                continue;
 
-            if (storeItem.Item.Equals(query, StringComparison.OrdinalIgnoreCase))
-                return storeItem;
+            if (queryItem != null && queryItem.type == configItem.type)
+                return (storeItem, configItem);
 
-            var item = GetItemFromQuery(storeItem.Item);
-            if (item != null && item.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
-                return storeItem;
+            if (configItem.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
+                return (storeItem, configItem);
         }
+
         return null;
     }
 
