@@ -48,6 +48,20 @@ public class TerraStore : TerrariaPlugin
             return;
         }
 
+        if (args.Parameters[0].Equals("reload", StringComparison.OrdinalIgnoreCase))
+        {
+            if (args.Player.HasPermission("terrastore.reload"))
+            {
+                _config = Configuration.Load(_configPath);
+                args.Player.SendSuccessMessage("TerraStore configuration reloaded.");
+            }
+            else
+            {
+                args.Player.SendErrorMessage("You don't have permission to reload.");
+            }
+            return;
+        }
+
         HandlePriceCheck(args);
     }
 
@@ -65,7 +79,7 @@ public class TerraStore : TerrariaPlugin
         var price = ParsePrice(result.Value.StoreItem.Price);
         string priceDisplay = FormatPriceDisplay(price);
 
-        args.Player.SendInfoMessage($"[i:{result.Value.Item.type}] {result.Value.Item.Name} = {priceDisplay}");
+        args.Player.SendInfoMessage($"[i:{result.Value.ItemId}] {result.Value.ItemName} = {priceDisplay}");
     }
 
     private void HandleBuy(CommandArgs args)
@@ -107,10 +121,7 @@ public class TerraStore : TerrariaPlugin
             return;
         }
 
-        var item = result.Value.Item;
-        var storeItem = result.Value.StoreItem;
-
-        var unitPrice = ParsePrice(storeItem.Price);
+        var unitPrice = ParsePrice(result.Value.StoreItem.Price);
         long totalCopper = (unitPrice.Platinum * 1000000L + unitPrice.Gold * 10000L + unitPrice.Silver * 100L + unitPrice.Copper) * amount;
 
         var totalPrice = new CurrencyPrice
@@ -133,53 +144,31 @@ public class TerraStore : TerrariaPlugin
         int remaining = amount;
         while (remaining > 0)
         {
-            int giveAmount = Math.Min(remaining, item.maxStack);
-            args.Player.GiveItem(item.type, giveAmount);
+            int giveAmount = Math.Min(remaining, 9999);
+            args.Player.GiveItem(result.Value.ItemId, giveAmount);
             remaining -= giveAmount;
         }
 
         string totalPriceDisplay = FormatPriceDisplay(totalPrice);
-        args.Player.SendSuccessMessage($"Purchased {amount}x [i:{item.type}] {item.Name} for {totalPriceDisplay}");
+        args.Player.SendSuccessMessage($"Purchased {amount}x [i:{result.Value.ItemId}] {result.Value.ItemName} for {totalPriceDisplay}");
     }
 
-    private (StoreItem StoreItem, Item Item)? FindStoreItem(string query)
+    private (StoreItem StoreItem, int ItemId, string ItemName)? FindStoreItem(string query)
     {
-        Item? queryItem = GetItemFromQuery(query);
-
         foreach (var storeItem in _config.Items)
         {
-            Item? configItem = GetItemFromQuery(storeItem.Item);
-            if (configItem == null)
-                continue;
-
-            if (queryItem != null && queryItem.type == configItem.type)
-                return (storeItem, configItem);
-
-            if (configItem.Name.Equals(query, StringComparison.OrdinalIgnoreCase))
-                return (storeItem, configItem);
-        }
-
-        return null;
-    }
-
-    private Item? GetItemFromQuery(string query)
-    {
-        Item item = new();
-
-        if (int.TryParse(query, out int itemId))
-        {
-            if (itemId > 0 && itemId < Terraria.ID.ItemID.Count)
+            if (int.TryParse(query, out int queryId))
             {
-                item.SetDefaults(itemId);
-                return item;
+                if (storeItem.ItemId == queryId)
+                {
+                    return (storeItem, storeItem.ItemId, storeItem.ItemName);
+                }
             }
-        }
 
-        var items = TShock.Utils.GetItemByName(query);
-        if (items.Count > 0)
-        {
-            item.SetDefaults(items[0].type);
-            return item;
+            if (storeItem.ItemName.Equals(query, StringComparison.OrdinalIgnoreCase))
+            {
+                return (storeItem, storeItem.ItemId, storeItem.ItemName);
+            }
         }
 
         return null;

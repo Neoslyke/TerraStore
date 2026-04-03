@@ -5,6 +5,7 @@ namespace TerraStore;
 public class Configuration
 {
     public string PriceFormatHelp { get; set; } = "Price format: 1p = 1 platinum, 1g = 1 gold, 1s = 1 silver, 1c = 1 copper. Example: 1p1g1s1c = 1 platinum 1 gold 1 silver 1 copper";
+    public string ItemFormatHelp { get; set; } = "Item format: ItemId = Terraria item ID number, ItemName = name for display and searching (case-insensitive)";
     public List<StoreItem> Items { get; set; } = new();
 
     public static Configuration Load(string path)
@@ -23,11 +24,11 @@ public class Configuration
         {
             Items = new List<StoreItem>
             {
-                new StoreItem { Item = "Copper Sword", Price = "1s" },
-                new StoreItem { Item = "Iron Sword", Price = "5s" },
-                new StoreItem { Item = "Gold Sword", Price = "1g" },
-                new StoreItem { Item = "Dirt Block", Price = "1c" },
-                new StoreItem { Item = "3", Price = "2g50s" }
+                new StoreItem { ItemId = 3, ItemName = "Copper Sword", Price = "1s" },
+                new StoreItem { ItemId = 6, ItemName = "Iron Sword", Price = "5s" },
+                new StoreItem { ItemId = 65, ItemName = "Gold Sword", Price = "1g" },
+                new StoreItem { ItemId = 2, ItemName = "Dirt Block", Price = "1c" },
+                new StoreItem { ItemId = 29, ItemName = "Life Crystal", Price = "1p" }
             }
         };
 
@@ -40,6 +41,7 @@ public class Configuration
 
 public class StoreItem
 {
-    public string Item { get; set; } = "";
+    public int ItemId { get; set; }
+    public string ItemName { get; set; } = "";
     public string Price { get; set; } = "1c";
 }
