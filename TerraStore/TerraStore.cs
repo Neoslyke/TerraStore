@@ -9,9 +9,9 @@ namespace TerraStore;
 public class TerraStore : TerrariaPlugin
 {
     public override string Name => "TerraStore";
-    public override string Author => "TerraStore";
-    public override string Description => "A shop plugin for TShock";
-    public override Version Version => new(1, 0, 0);
+    public override string Author => "Neoslyke";
+    public override string Description => "A shop plugin for TShock using vanilla coin";
+    public override Version Version => new(2, 1, 0);
 
     private Configuration _config = null!;
     private readonly string _configPath = Path.Combine(TShock.SavePath, "TerraStore.json");
@@ -69,18 +69,25 @@ public class TerraStore : TerrariaPlugin
     private void HandlePriceCheck(CommandArgs args)
     {
         string itemQuery = string.Join(" ", args.Parameters);
-        var result = FindStoreItem(itemQuery);
+        var results = FindStoreItems(itemQuery);
 
-        if (result == null)
+        if (results.Count == 0)
         {
-            args.Player.SendErrorMessage("This item is not available in the store.");
+            args.Player.SendErrorMessage("No items found matching your search.");
             return;
         }
 
-        var price = ParsePrice(result.Value.StoreItem.Price);
-        string priceDisplay = FormatPriceDisplay(price);
+        foreach (var result in results)
+        {
+            var price = ParsePrice(result.StoreItem.Price);
+            string priceDisplay = FormatPriceDisplay(price);
+            args.Player.SendInfoMessage($"[i:{result.ItemId}] {result.ItemId}, {result.ItemName} = {priceDisplay}");
+        }
 
-        args.Player.SendInfoMessage($"[i:{result.Value.ItemId}] {result.Value.ItemName} = {priceDisplay}");
+        if (results.Count > 1)
+        {
+            args.Player.SendInfoMessage($"Found {results.Count} items. Use /ts buy <itemid> to purchase.");
+        }
     }
 
     private void HandleBuy(CommandArgs args)
@@ -115,12 +122,33 @@ public class TerraStore : TerrariaPlugin
             return;
         }
 
-        var result = FindStoreItem(itemQuery);
+        var result = FindExactStoreItem(itemQuery);
         if (result == null)
         {
-            args.Player.SendErrorMessage("This item is not available in the store.");
-            return;
+            var partialResults = FindStoreItems(itemQuery);
+            if (partialResults.Count == 0)
+            {
+                args.Player.SendErrorMessage("This item is not available in the store.");
+            }
+            else if (partialResults.Count == 1)
+            {
+                result = partialResults[0];
+            }
+            else
+            {
+                args.Player.SendErrorMessage($"Multiple items found ({partialResults.Count}). Please use item ID:");
+                foreach (var item in partialResults)
+                {
+                    var price = ParsePrice(item.StoreItem.Price);
+                    string priceDisplay = FormatPriceDisplay(price);
+                    args.Player.SendInfoMessage($"[i:{item.ItemId}] {item.ItemId}, {item.ItemName} = {priceDisplay}");
+                }
+                return;
+            }
         }
+
+        if (result == null)
+            return;
 
         var unitPrice = ParsePrice(result.Value.StoreItem.Price);
         long totalCopper = (unitPrice.Platinum * 1000000L + unitPrice.Gold * 10000L + unitPrice.Silver * 100L + unitPrice.Copper) * amount;
@@ -154,7 +182,7 @@ public class TerraStore : TerrariaPlugin
         args.Player.SendSuccessMessage($"Purchased {amount}x [i:{result.Value.ItemId}] {result.Value.ItemName} for {totalPriceDisplay}");
     }
 
-    private (StoreItem StoreItem, int ItemId, string ItemName)? FindStoreItem(string query)
+    private StoreItemResult? FindExactStoreItem(string query)
     {
         string queryLower = query.ToLowerInvariant();
 
@@ -164,17 +192,42 @@ public class TerraStore : TerrariaPlugin
             {
                 if (storeItem.ItemId == queryId)
                 {
-                    return (storeItem, storeItem.ItemId, storeItem.ItemName);
+                    return new StoreItemResult(storeItem, storeItem.ItemId, storeItem.ItemName);
                 }
             }
 
             if (storeItem.ItemName.ToLowerInvariant() == queryLower)
             {
-                return (storeItem, storeItem.ItemId, storeItem.ItemName);
+                return new StoreItemResult(storeItem, storeItem.ItemId, storeItem.ItemName);
             }
         }
 
         return null;
+    }
+
+    private List<StoreItemResult> FindStoreItems(string query)
+    {
+        var results = new List<StoreItemResult>();
+        string queryLower = query.ToLowerInvariant();
+
+        foreach (var storeItem in _config.Items)
+        {
+            if (int.TryParse(query, out int queryId))
+            {
+                if (storeItem.ItemId == queryId)
+                {
+                    results.Add(new StoreItemResult(storeItem, storeItem.ItemId, storeItem.ItemName));
+                    continue;
+                }
+            }
+
+            if (storeItem.ItemName.ToLowerInvariant().Contains(queryLower))
+            {
+                results.Add(new StoreItemResult(storeItem, storeItem.ItemId, storeItem.ItemName));
+            }
+        }
+
+        return results;
     }
 
     private CurrencyPrice ParsePrice(string priceStr)
@@ -266,20 +319,19 @@ public class TerraStore : TerrariaPlugin
             NetMessage.SendData((int)PacketTypes.PlayerSlot, -1, -1, null, player.Index, i);
         }
     }
+}
 
-    private void GiveChange(TSPlayer player, long change)
+public readonly struct StoreItemResult
+{
+    public StoreItem StoreItem { get; }
+    public int ItemId { get; }
+    public string ItemName { get; }
+
+    public StoreItemResult(StoreItem storeItem, int itemId, string itemName)
     {
-        int platinum = (int)(change / 1000000);
-        change %= 1000000;
-        int gold = (int)(change / 10000);
-        change %= 10000;
-        int silver = (int)(change / 100);
-        int copper = (int)(change % 100);
-
-        if (platinum > 0) player.GiveItem(ItemID.PlatinumCoin, platinum);
-        if (gold > 0) player.GiveItem(ItemID.GoldCoin, gold);
-        if (silver > 0) player.GiveItem(ItemID.SilverCoin, silver);
-        if (copper > 0) player.GiveItem(ItemID.CopperCoin, copper);
+        StoreItem = storeItem;
+        ItemId = itemId;
+        ItemName = itemName;
     }
 }
 
